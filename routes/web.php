@@ -3,6 +3,10 @@
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -27,10 +31,20 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-    Route::view('/', 'pages.dashboard')->name('dashboard');
-    Route::view('/transactions', 'pages.transactions.index')->name('transactions.index');
-    Route::view('/wallets', 'pages.wallets.index')->name('wallets.index');
-    Route::view('/categories', 'pages.categories.index')->name('categories.index');
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::resource('transactions', TransactionController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->whereNumber('transaction');
+
+    Route::patch('/wallets/balance-visibility', [WalletController::class, 'updateBalanceVisibility'])
+        ->name('wallets.visibility.update');
+    Route::resource('wallets', WalletController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->whereNumber('wallet');
+
+    Route::resource('categories', CategoryController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->whereNumber('category');
     Route::view('/reports', 'pages.reports.index')->name('reports.index');
     Route::view('/settings', 'pages.settings.index')->name('settings.index');
 });

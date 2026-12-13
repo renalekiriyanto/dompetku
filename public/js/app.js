@@ -1,13 +1,12 @@
 /**
- * Dompetku — Frontend UI Interactions (Phase 1)
- * Pure vanilla JavaScript for UI interactions without fake backend persistence.
+ * Dompetku — Frontend UI Interactions
+ * Pure vanilla JavaScript for UI interactions and lightweight backend sync.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
     initBalanceToggle();
     initPasswordToggles();
     initAuthFormSubmitState();
-    initTransactionFilters();
     initModalContext();
     initReportPeriodSelector();
     initCharts();
@@ -56,14 +55,18 @@ function initAuthFormSubmitState() {
 }
 
 /**
- * 1. Hide / Show Total Balance Toggle
+ * 1. Hide / Show Total Balance Toggle (synced with backend user preference)
  */
 function initBalanceToggle() {
     const toggleButtons = document.querySelectorAll('[data-balance-toggle]');
     if (toggleButtons.length === 0) return;
 
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const toggleUrl = toggleButtons[0].getAttribute('data-balance-toggle-url');
     const storageKey = 'dompetku_balance_hidden';
-    let isHidden = localStorage.getItem(storageKey) === 'true';
+    let isHidden = toggleUrl
+        ? toggleButtons[0].getAttribute('aria-pressed') === 'true'
+        : localStorage.getItem(storageKey) === 'true';
 
     const applyVisibilityState = () => {
         const balanceElements = document.querySelectorAll('[data-balance-value]');
@@ -91,134 +94,392 @@ function initBalanceToggle() {
 
     applyVisibilityState();
 
+    let isSaving = false;
+
     toggleButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
+            if (isSaving) return;
+
+            const previousHidden = isHidden;
             isHidden = !isHidden;
             localStorage.setItem(storageKey, String(isHidden));
             applyVisibilityState();
-        });
-    });
-}
 
-/**
- * 2. Transactions Page Client-Side Filter (UI Preview on Dummy Data)
- */
-function initTransactionFilters() {
-    const filterRoot = document.querySelector('[data-transactions-filter-root]');
-    if (!filterRoot) return;
+            if (!toggleUrl) return;
 
-    const searchInput = filterRoot.querySelector('[data-tx-search]');
-    const dateFilter = filterRoot.querySelector('[data-tx-date]');
-    const typeButtons = filterRoot.querySelectorAll('[data-tx-type-filter]');
-    const resetButtons = filterRoot.querySelectorAll('[data-tx-reset]');
-    const rows = filterRoot.querySelectorAll('[data-tx-item]');
-    const desktopWrapper = filterRoot.querySelector('[data-tx-desktop-wrapper]');
-    const mobileWrapper = filterRoot.querySelector('[data-tx-mobile-wrapper]');
-    const emptyState = filterRoot.querySelector('[data-tx-empty]');
-    const countLabel = filterRoot.querySelector('[data-tx-count]');
+            isSaving = true;
+            try {
+                const response = await fetch(toggleUrl, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ hidden: isHidden }),
+                });
 
-    let activeType = 'all';
+                if (!response.ok) {
+                    throw new Error('Failed to persist balance visibility.');
+                }
 
-    const applyFilters = () => {
-        const query = (searchInput?.value || '').trim().toLowerCase();
-        const selectedPeriod = dateFilter?.value || 'all';
-        let visibleItems = 0;
-
-        rows.forEach((item) => {
-            const itemType = item.getAttribute('data-type') || '';
-            const itemPeriod = item.getAttribute('data-period') || '';
-            const itemText = (item.getAttribute('data-search') || '').toLowerCase();
-
-            const matchesType = activeType === 'all' || itemType === activeType;
-            const matchesPeriod = selectedPeriod === 'all' || itemPeriod === selectedPeriod;
-            const matchesQuery = query === '' || itemText.includes(query);
-
-            const isVisible = matchesType && matchesPeriod && matchesQuery;
-            item.classList.toggle('d-none', !isVisible);
-
-            // Count unique items using desktop rows (each transaction appears once in desktop table & once in mobile list)
-            if (isVisible && item.hasAttribute('data-tx-primary')) {
-                visibleItems += 1;
+                const payload = await response.json();
+                if (typeof payload.hidden === 'boolean' && payload.hidden !== isHidden) {
+                    isHidden = payload.hidden;
+                    localStorage.setItem(storageKey, String(isHidden));
+                    applyVisibilityState();
+                }
+            } catch {
+                isHidden = previousHidden;
+                localStorage.setItem(storageKey, String(isHidden));
+                applyVisibilityState();
+            } finally {
+                isSaving = false;
             }
         });
-
-        if (countLabel) {
-            countLabel.textContent = `${visibleItems} transaction${visibleItems === 1 ? '' : 's'}`;
-        }
-
-        const hasResults = visibleItems > 0;
-        if (desktopWrapper) desktopWrapper.classList.toggle('d-none', !hasResults);
-        if (mobileWrapper) mobileWrapper.classList.toggle('d-none', !hasResults);
-        if (emptyState) emptyState.classList.toggle('d-none', hasResults);
-    };
-
-    typeButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            activeType = btn.getAttribute('data-tx-type-filter') || 'all';
-            typeButtons.forEach((b) => b.classList.toggle('active', b === btn));
-            applyFilters();
-        });
     });
-
-    if (searchInput) {
-        searchInput.addEventListener('input', applyFilters);
-    }
-
-    if (dateFilter) {
-        dateFilter.addEventListener('change', applyFilters);
-    }
-
-    resetButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            activeType = 'all';
-            if (searchInput) searchInput.value = '';
-            if (dateFilter) dateFilter.value = 'all';
-            typeButtons.forEach((b) => {
-                b.classList.toggle('active', b.getAttribute('data-tx-type-filter') === 'all');
-            });
-            applyFilters();
-        });
-    });
-
-    applyFilters();
 }
 
 /**
- * 3. Modal Context Helpers (Wallet / Category Edit & Delete Placeholders)
+ * 2. Modal Context Helpers (Wallet, Category, & Transaction CRUD)
  */
+function initDeleteConfirmationModal({ modalId, formId, nameSelector, nameAttr, actionAttr, fallbackName }) {
+    const modalEl = document.getElementById(modalId);
+    if (!modalEl) return;
+
+    const formEl = document.getElementById(formId);
+    const submitBtn = formEl?.querySelector('button[type="submit"]');
+
+    modalEl.addEventListener('show.bs.modal', (event) => {
+        const trigger = event.relatedTarget;
+        if (!trigger) return;
+
+        const itemName = trigger.getAttribute(nameAttr) || fallbackName;
+        const deleteAction = trigger.getAttribute(actionAttr) || '';
+        const targetEl = modalEl.querySelector(nameSelector);
+
+        if (targetEl) targetEl.textContent = itemName;
+        if (formEl && deleteAction) formEl.setAttribute('action', deleteAction);
+        if (submitBtn) submitBtn.disabled = false;
+    });
+
+    if (formEl && submitBtn) {
+        formEl.addEventListener('submit', () => {
+            submitBtn.disabled = true;
+        });
+    }
+}
+
 function initModalContext() {
     const walletModal = document.getElementById('walletModal');
     if (walletModal) {
+        const walletForm = document.getElementById('walletForm');
+        const methodInput = document.getElementById('walletFormMethod');
+        const actionStateInput = document.getElementById('walletFormActionState');
+        const modeInput = document.getElementById('walletFormMode');
+        const nameInput = document.getElementById('walletName');
+        const typeSelect = document.getElementById('walletType');
+        const balanceInput = document.getElementById('walletBalance');
+        const activeCheckbox = document.getElementById('walletIsActive');
+        const submitBtn = walletModal.querySelector('[data-wallet-submit-btn]');
+        const storeAction = walletForm?.getAttribute('data-wallet-store-action') || '';
+
         walletModal.addEventListener('show.bs.modal', (event) => {
             const trigger = event.relatedTarget;
-            const title = trigger?.getAttribute('data-wallet-modal-title') || 'Add New Wallet';
+            if (!trigger) return;
+
+            const mode = trigger.getAttribute('data-wallet-mode') || 'create';
+            const title = trigger.getAttribute('data-wallet-modal-title') || 'Add New Wallet';
+            const action = trigger.getAttribute('data-wallet-action') || storeAction;
             const titleEl = walletModal.querySelector('.modal-title');
+
             if (titleEl) titleEl.textContent = title;
+            if (walletForm && action) walletForm.setAttribute('action', action);
+            if (actionStateInput && action) actionStateInput.value = action;
+            if (modeInput) modeInput.value = mode;
+            if (methodInput) methodInput.value = mode === 'edit' ? 'PUT' : 'POST';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = mode === 'edit' ? 'Save Changes' : 'Save Wallet';
+            }
+
+            walletModal.querySelectorAll('.is-invalid').forEach((el) => {
+                el.classList.remove('is-invalid');
+                el.removeAttribute('aria-invalid');
+            });
+
+            if (mode === 'edit') {
+                if (nameInput) nameInput.value = trigger.getAttribute('data-wallet-name') || '';
+                if (typeSelect) typeSelect.value = trigger.getAttribute('data-wallet-type') || 'cash';
+                if (balanceInput) balanceInput.value = trigger.getAttribute('data-wallet-balance') || '0';
+                if (activeCheckbox) activeCheckbox.checked = trigger.getAttribute('data-wallet-active') === '1';
+            } else {
+                if (nameInput) nameInput.value = '';
+                if (typeSelect) typeSelect.value = 'cash';
+                if (balanceInput) balanceInput.value = '0';
+                if (activeCheckbox) activeCheckbox.checked = true;
+            }
         });
+
+        walletModal.addEventListener('shown.bs.modal', () => {
+            const firstInvalid = walletModal.querySelector('.is-invalid');
+            if (firstInvalid instanceof HTMLElement) {
+                firstInvalid.focus();
+            } else if (nameInput instanceof HTMLElement) {
+                nameInput.focus();
+            }
+        });
+
+        if (walletForm && submitBtn) {
+            walletForm.addEventListener('submit', () => {
+                submitBtn.disabled = true;
+            });
+        }
+
+        if (walletModal.getAttribute('data-open-on-load') === 'true' && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(walletModal).show();
+        }
     }
 
-    const deleteWalletModal = document.getElementById('deleteWalletModal');
-    if (deleteWalletModal) {
-        deleteWalletModal.addEventListener('show.bs.modal', (event) => {
-            const trigger = event.relatedTarget;
-            const walletName = trigger?.getAttribute('data-wallet-name') || 'this wallet';
-            const targetEl = deleteWalletModal.querySelector('[data-delete-wallet-name]');
-            if (targetEl) targetEl.textContent = walletName;
-        });
-    }
+    initDeleteConfirmationModal({
+        modalId: 'deleteWalletModal',
+        formId: 'deleteWalletForm',
+        nameSelector: '[data-delete-wallet-name]',
+        nameAttr: 'data-wallet-name',
+        actionAttr: 'data-wallet-delete-action',
+        fallbackName: 'this wallet',
+    });
 
     const categoryModal = document.getElementById('categoryModal');
     if (categoryModal) {
+        const categoryForm = document.getElementById('categoryForm');
+        const methodInput = document.getElementById('categoryFormMethod');
+        const actionStateInput = document.getElementById('categoryFormActionState');
+        const modeInput = document.getElementById('categoryFormMode');
+        const typeSelect = categoryModal.querySelector('[data-category-type-select]');
+        const nameInput = document.getElementById('catName');
+        const noteInput = document.getElementById('catNote');
+        const iconRadios = categoryModal.querySelectorAll('input[name="icon"]');
+        const submitBtn = categoryModal.querySelector('[data-category-submit-btn]');
+        const storeAction = categoryForm?.getAttribute('data-category-store-action') || '';
+
+        const selectIconRadio = (iconValue) => {
+            let matched = false;
+            iconRadios.forEach((radio) => {
+                const isMatch = radio.value === iconValue;
+                radio.checked = isMatch;
+                if (isMatch) matched = true;
+            });
+            if (!matched && iconRadios.length > 0) {
+                iconRadios[0].checked = true;
+            }
+        };
+
         categoryModal.addEventListener('show.bs.modal', (event) => {
             const trigger = event.relatedTarget;
-            const title = trigger?.getAttribute('data-category-modal-title') || 'Add Category';
-            const catType = trigger?.getAttribute('data-category-type') || 'expense';
+            if (!trigger) return;
+
+            const mode = trigger.getAttribute('data-category-mode') || 'create';
+            const title = trigger.getAttribute('data-category-modal-title') || 'Add Category';
+            const action = trigger.getAttribute('data-category-action') || storeAction;
+            const catType = trigger.getAttribute('data-category-type') || 'expense';
+            const catIcon = trigger.getAttribute('data-category-icon') || 'bi-tag';
             const titleEl = categoryModal.querySelector('.modal-title');
-            const typeSelect = categoryModal.querySelector('[data-category-type-select]');
+
             if (titleEl) titleEl.textContent = title;
+            if (categoryForm && action) categoryForm.setAttribute('action', action);
+            if (actionStateInput && action) actionStateInput.value = action;
+            if (modeInput) modeInput.value = mode;
+            if (methodInput) methodInput.value = mode === 'edit' ? 'PUT' : 'POST';
             if (typeSelect) typeSelect.value = catType;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = mode === 'edit' ? 'Save Changes' : 'Save Category';
+            }
+
+            categoryModal.querySelectorAll('.is-invalid').forEach((el) => {
+                el.classList.remove('is-invalid');
+                el.removeAttribute('aria-invalid');
+            });
+
+            if (mode === 'edit') {
+                if (nameInput) nameInput.value = trigger.getAttribute('data-category-name') || '';
+                if (noteInput) noteInput.value = trigger.getAttribute('data-category-note') || '';
+                selectIconRadio(catIcon);
+            } else {
+                if (nameInput) nameInput.value = '';
+                if (noteInput) noteInput.value = '';
+                selectIconRadio(catIcon);
+            }
         });
+
+        categoryModal.addEventListener('shown.bs.modal', () => {
+            const firstInvalid = categoryModal.querySelector('.is-invalid');
+            if (firstInvalid instanceof HTMLElement) {
+                firstInvalid.focus();
+            } else if (nameInput instanceof HTMLElement) {
+                nameInput.focus();
+            }
+        });
+
+        if (categoryForm && submitBtn) {
+            categoryForm.addEventListener('submit', () => {
+                submitBtn.disabled = true;
+            });
+        }
+
+        if (categoryModal.getAttribute('data-open-on-load') === 'true' && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(categoryModal).show();
+        }
     }
+
+    initDeleteConfirmationModal({
+        modalId: 'deleteCategoryModal',
+        formId: 'deleteCategoryForm',
+        nameSelector: '[data-delete-category-name]',
+        nameAttr: 'data-category-name',
+        actionAttr: 'data-category-delete-action',
+        fallbackName: 'this category',
+    });
+
+    const txModal = document.getElementById('transactionModal');
+    if (txModal) {
+        const txForm = document.getElementById('transactionForm');
+        const methodInput = document.getElementById('txFormMethod');
+        const actionStateInput = document.getElementById('txFormActionState');
+        const modeInput = document.getElementById('txFormMode');
+        const typeSelect = document.getElementById('txType');
+        const occurredAtInput = document.getElementById('txOccurredAt');
+        const amountInput = document.getElementById('txAmount');
+        const walletSelect = document.getElementById('txWallet');
+        const walletLabel = document.getElementById('txWalletLabel');
+        const categoryGroup = txModal.querySelector('[data-tx-category-group]');
+        const categorySelect = document.getElementById('txCategory');
+        const targetWalletGroup = txModal.querySelector('[data-tx-target-wallet-group]');
+        const targetWalletSelect = document.getElementById('txTargetWallet');
+        const descriptionInput = document.getElementById('txDescription');
+        const submitBtn = txModal.querySelector('[data-tx-submit-btn]');
+        const storeAction = txForm?.getAttribute('data-tx-store-action') || '';
+
+        const syncTypeFields = (typeValue) => {
+            const isTransfer = typeValue === 'transfer';
+
+            if (walletLabel) {
+                walletLabel.innerHTML = `${isTransfer ? 'From Wallet' : 'Wallet'} <span class="text-danger" aria-hidden="true">*</span>`;
+            }
+
+            if (categoryGroup && categorySelect) {
+                categoryGroup.classList.toggle('d-none', isTransfer);
+                categorySelect.disabled = isTransfer;
+                categorySelect.required = !isTransfer;
+
+                if (!isTransfer) {
+                    const options = Array.from(categorySelect.options);
+                    options.forEach((opt) => {
+                        const optType = opt.getAttribute('data-category-type');
+                        if (!optType) return;
+                        const matches = optType === typeValue;
+                        opt.hidden = !matches;
+                        opt.disabled = !matches;
+                    });
+
+                    const selectedOption = categorySelect.selectedOptions[0];
+                    if (selectedOption && selectedOption.disabled) {
+                        categorySelect.value = '';
+                    }
+                }
+            }
+
+            if (targetWalletGroup && targetWalletSelect) {
+                targetWalletGroup.classList.toggle('d-none', !isTransfer);
+                targetWalletSelect.disabled = !isTransfer;
+                targetWalletSelect.required = isTransfer;
+            }
+        };
+
+        if (typeSelect) {
+            typeSelect.addEventListener('change', () => {
+                syncTypeFields(typeSelect.value);
+            });
+            syncTypeFields(typeSelect.value);
+        }
+
+        txModal.addEventListener('show.bs.modal', (event) => {
+            const trigger = event.relatedTarget;
+            if (!trigger) return;
+
+            const mode = trigger.getAttribute('data-tx-mode') || 'create';
+            const title = trigger.getAttribute('data-tx-modal-title') || 'Add Transaction';
+            const action = trigger.getAttribute('data-tx-action') || storeAction;
+            const titleEl = txModal.querySelector('.modal-title');
+
+            if (titleEl) titleEl.textContent = title;
+            if (txForm && action) txForm.setAttribute('action', action);
+            if (actionStateInput && action) actionStateInput.value = action;
+            if (modeInput) modeInput.value = mode;
+            if (methodInput) methodInput.value = mode === 'edit' ? 'PUT' : 'POST';
+            if (submitBtn) {
+                submitBtn.disabled = txForm?.querySelectorAll('#txWallet option').length <= 1;
+                submitBtn.textContent = mode === 'edit' ? 'Save Changes' : 'Save Transaction';
+            }
+
+            txModal.querySelectorAll('.is-invalid').forEach((el) => {
+                el.classList.remove('is-invalid');
+                el.removeAttribute('aria-invalid');
+            });
+
+            if (mode === 'edit') {
+                const txType = trigger.getAttribute('data-tx-type') || 'expense';
+                if (typeSelect) typeSelect.value = txType;
+                syncTypeFields(txType);
+
+                if (amountInput) amountInput.value = trigger.getAttribute('data-tx-amount') || '';
+                if (occurredAtInput) occurredAtInput.value = trigger.getAttribute('data-tx-occurred-at') || '';
+                if (walletSelect) walletSelect.value = trigger.getAttribute('data-tx-wallet-id') || '';
+                if (targetWalletSelect) targetWalletSelect.value = trigger.getAttribute('data-tx-target-wallet-id') || '';
+                if (categorySelect) categorySelect.value = trigger.getAttribute('data-tx-category-id') || '';
+                if (descriptionInput) descriptionInput.value = trigger.getAttribute('data-tx-description') || '';
+            } else {
+                if (typeSelect) typeSelect.value = 'expense';
+                syncTypeFields('expense');
+
+                if (amountInput) amountInput.value = '';
+                if (occurredAtInput) occurredAtInput.value = trigger.getAttribute('data-tx-occurred-at') || '';
+                if (walletSelect) walletSelect.value = '';
+                if (targetWalletSelect) targetWalletSelect.value = '';
+                if (categorySelect) categorySelect.value = '';
+                if (descriptionInput) descriptionInput.value = '';
+            }
+        });
+
+        txModal.addEventListener('shown.bs.modal', () => {
+            const firstInvalid = txModal.querySelector('.is-invalid');
+            if (firstInvalid instanceof HTMLElement) {
+                firstInvalid.focus();
+            } else if (amountInput instanceof HTMLElement) {
+                amountInput.focus();
+            }
+        });
+
+        if (txForm && submitBtn) {
+            txForm.addEventListener('submit', () => {
+                submitBtn.disabled = true;
+            });
+        }
+
+        if (txModal.getAttribute('data-open-on-load') === 'true' && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(txModal).show();
+        }
+    }
+
+    initDeleteConfirmationModal({
+        modalId: 'deleteTransactionModal',
+        formId: 'deleteTransactionForm',
+        nameSelector: '[data-delete-tx-name]',
+        nameAttr: 'data-tx-name',
+        actionAttr: 'data-tx-delete-action',
+        fallbackName: 'this transaction',
+    });
 }
 
 /**
@@ -408,13 +669,23 @@ function initCharts() {
 
     const dashboardCanvas = document.getElementById('dashboardCashflowChart');
     if (dashboardCanvas) {
+        let labels = [];
+        let incomeSeries = [];
+        let expenseSeries = [];
+
+        try {
+            labels = JSON.parse(dashboardCanvas.getAttribute('data-chart-labels') || '[]');
+            incomeSeries = JSON.parse(dashboardCanvas.getAttribute('data-chart-income') || '[]');
+            expenseSeries = JSON.parse(dashboardCanvas.getAttribute('data-chart-expense') || '[]');
+        } catch {
+            labels = [];
+            incomeSeries = [];
+            expenseSeries = [];
+        }
+
         new Chart(
             dashboardCanvas,
-            buildBarChartConfig(
-                ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'],
-                [11200000, 11800000, 12100000, 11500000, 12400000, 12500000],
-                [6100000, 6850000, 7200000, 6400000, 6930000, 6420000]
-            )
+            buildBarChartConfig(labels, incomeSeries, expenseSeries)
         );
     }
 

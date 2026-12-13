@@ -223,6 +223,51 @@ body {
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
+/* Category Logo Picker */
+.category-icon-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .category-icon-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.category-icon-option {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-color);
+    border-radius: 0.625rem;
+    background-color: var(--surface);
+    color: #475569;
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.category-icon-option:hover {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    color: var(--text-main);
+}
+
+.btn-check:checked + .category-icon-option {
+    background-color: var(--emerald-50);
+    border-color: var(--emerald-600);
+    color: var(--emerald-700);
+    box-shadow: 0 0 0 1px var(--emerald-600);
+}
+
+.btn-check:focus-visible + .category-icon-option {
+    outline: 2px solid var(--emerald-600);
+    outline-offset: 2px;
+}
+
 /* Accent & Utility Classes */
 .bg-emerald {
     background-color: var(--emerald-600) !important;

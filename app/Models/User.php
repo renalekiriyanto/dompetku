@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -45,6 +46,40 @@ class User extends Authenticatable
     }
 
     /**
+     * Automatically provision default categories for newly created users.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (User $user): void {
+            CategoryTransaction::seedDefaultsFor($user);
+        });
+    }
+
+    /**
+     * Wallets owned by this user.
+     */
+    public function wallets(): HasMany
+    {
+        return $this->hasMany(Wallet::class);
+    }
+
+    /**
+     * Transaction categories owned by this user.
+     */
+    public function categories(): HasMany
+    {
+        return $this->hasMany(CategoryTransaction::class);
+    }
+
+    /**
+     * Transactions recorded by this user.
+     */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -54,6 +89,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'hide_wallet_balance' => 'boolean',
         ];
     }
 }

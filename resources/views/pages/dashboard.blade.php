@@ -4,89 +4,13 @@
 @section('page-title', 'Dashboard')
 
 @php
-    $wallets = [
-        [
-            'name' => 'Cash',
-            'type' => 'Cash',
-            'balance' => 'Rp 1.350.000',
-            'icon' => 'bi-cash-coin',
-            'accent' => 'emerald',
-            'hint' => 'Physical',
-        ],
-        [
-            'name' => 'BCA',
-            'type' => 'Bank Account',
-            'balance' => 'Rp 18.750.000',
-            'icon' => 'bi-bank',
-            'accent' => 'primary',
-            'hint' => '•••• 4821',
-        ],
-        [
-            'name' => 'DANA',
-            'type' => 'E-Wallet',
-            'balance' => 'Rp 4.750.000',
-            'icon' => 'bi-phone',
-            'accent' => 'info',
-            'hint' => '0812••••90',
-        ],
-    ];
-
-    $recentTransactions = [
-        [
-            'description' => 'Gaji Bulanan PT Maju Jaya',
-            'category' => 'Salary',
-            'date' => '25 Nov 2026',
-            'wallet' => 'BCA',
-            'amount' => 'Rp 11.500.000',
-            'type' => 'income',
-            'icon' => 'bi-briefcase',
-        ],
-        [
-            'description' => 'Belanja Bulanan Superindo',
-            'category' => 'Groceries',
-            'date' => '24 Nov 2026',
-            'wallet' => 'BCA',
-            'amount' => 'Rp 685.000',
-            'type' => 'expense',
-            'icon' => 'bi-bag',
-        ],
-        [
-            'description' => 'Kopi Kenangan & Makan Siang',
-            'category' => 'Food & Dining',
-            'date' => '23 Nov 2026',
-            'wallet' => 'DANA',
-            'amount' => 'Rp 78.000',
-            'type' => 'expense',
-            'icon' => 'bi-cup-hot',
-        ],
-        [
-            'description' => 'Top Up Token Listrik PLN',
-            'category' => 'Utilities & Bills',
-            'date' => '21 Nov 2026',
-            'wallet' => 'BCA',
-            'amount' => 'Rp 250.000',
-            'type' => 'expense',
-            'icon' => 'bi-lightning-charge',
-        ],
-        [
-            'description' => 'Jasa Desain UI Freelance',
-            'category' => 'Freelance',
-            'date' => '19 Nov 2026',
-            'wallet' => 'DANA',
-            'amount' => 'Rp 1.000.000',
-            'type' => 'income',
-            'icon' => 'bi-laptop',
-        ],
-        [
-            'description' => 'Isi Bensin Pertamax',
-            'category' => 'Transport',
-            'date' => '18 Nov 2026',
-            'wallet' => 'Cash',
-            'amount' => 'Rp 150.000',
-            'type' => 'expense',
-            'icon' => 'bi-fuel-pump',
-        ],
-    ];
+    $formattedTotalBalance = \App\Models\Wallet::formatRupiah($totalBalance);
+    $formattedMonthlyIncome = \App\Models\Wallet::formatRupiah($monthlyIncome);
+    $formattedMonthlyExpense = \App\Models\Wallet::formatRupiah($monthlyExpense);
+    $balanceMask = 'Rp ••••••••';
+    $expenseRatio = $monthlyIncome > 0
+        ? round(($monthlyExpense / $monthlyIncome) * 100)
+        : 0;
 @endphp
 
 @section('content')
@@ -117,25 +41,26 @@
                             type="button"
                             class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1 rounded-pill px-2 py-1"
                             data-balance-toggle
-                            aria-pressed="false"
-                            aria-label="Hide balance"
+                            data-balance-toggle-url="{{ route('wallets.visibility.update') }}"
+                            aria-pressed="{{ $isBalanceHidden ? 'true' : 'false' }}"
+                            aria-label="{{ $isBalanceHidden ? 'Show balance' : 'Hide balance' }}"
                         >
-                            <i class="bi bi-eye"></i>
-                            <span class="small" data-balance-toggle-label>Hide</span>
+                            <i class="bi {{ $isBalanceHidden ? 'bi-eye-slash' : 'bi-eye' }}" aria-hidden="true"></i>
+                            <span class="small" data-balance-toggle-label>{{ $isBalanceHidden ? 'Show' : 'Hide' }}</span>
                         </button>
                     </div>
 
                     <div>
                         <div
                             class="balance-hero-amount fw-bold text-dark tabular-nums mb-1"
-                            data-balance-value="Rp 24.850.000"
-                            data-balance-mask="Rp ••••••••"
+                            data-balance-value="{{ $formattedTotalBalance }}"
+                            data-balance-mask="{{ $balanceMask }}"
                         >
-                            Rp 24.850.000
+                            {{ $isBalanceHidden ? $balanceMask : $formattedTotalBalance }}
                         </div>
                         <p class="text-muted mb-0" style="font-size: 0.8rem;">
-                            <i class="bi bi-check-circle-fill text-emerald me-1"></i>
-                            Total balance across 3 active wallets
+                            <i class="bi bi-check-circle-fill text-emerald me-1" aria-hidden="true"></i>
+                            Total balance across {{ $activeWalletsCount }} active {{ \Illuminate\Support\Str::plural('wallet', $activeWalletsCount) }}
                         </p>
                     </div>
                 </div>
@@ -147,19 +72,19 @@
                 <div class="col-12 col-sm-6">
                     <x-summary-card
                         title="Total Income"
-                        amount="Rp 12.500.000"
+                        :amount="$formattedMonthlyIncome"
                         icon="bi-arrow-down-left-circle"
                         tone="emerald"
-                        subtitle="November 2026 • +8.2% vs Oct"
+                        :subtitle="$currentMonthLabel"
                     />
                 </div>
                 <div class="col-12 col-sm-6">
                     <x-summary-card
                         title="Total Expense"
-                        amount="Rp 6.420.000"
+                        :amount="$formattedMonthlyExpense"
                         icon="bi-arrow-up-right-circle"
                         tone="danger"
-                        subtitle="November 2026 • 51% of income"
+                        :subtitle="$monthlyIncome > 0 ? $currentMonthLabel . ' • ' . $expenseRatio . '% of income' : $currentMonthLabel"
                     />
                 </div>
             </div>
@@ -178,20 +103,37 @@
             </a>
         </div>
 
-        <div class="row g-3">
-            @foreach ($wallets as $wallet)
-                <div class="col-12 col-md-6 col-xl-4">
-                    <x-wallet-card
-                        :name="$wallet['name']"
-                        :type="$wallet['type']"
-                        :balance="$wallet['balance']"
-                        :icon="$wallet['icon']"
-                        :accent="$wallet['accent']"
-                        :account-hint="$wallet['hint']"
+        @if ($wallets->isEmpty())
+            <div class="card app-card">
+                <div class="card-body">
+                    <x-empty-state
+                        icon="bi-wallet2"
+                        title="No active wallets"
+                        description="Add or activate a wallet to track your balances right from the dashboard."
+                        action-label="Manage Wallets"
+                        :action-url="route('wallets.index')"
                     />
                 </div>
-            @endforeach
-        </div>
+            </div>
+        @else
+            <div class="row g-3">
+                @foreach ($wallets as $wallet)
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <x-wallet-card
+                            :wallet-id="$wallet->id"
+                            :name="$wallet->name"
+                            :type="$wallet->type->label()"
+                            :type-value="$wallet->type->value"
+                            :balance="$wallet->formattedBalance()"
+                            :is-active="$wallet->is_active"
+                            :is-balance-hidden="$isBalanceHidden"
+                            :icon="$wallet->type->icon()"
+                            :accent="$wallet->type->accent()"
+                        />
+                    </div>
+                @endforeach
+            </div>
+        @endif
     </section>
 
     {{-- E. Recent Transactions & F. Monthly Financial Overview --}}
@@ -211,7 +153,14 @@
                     </div>
 
                     <div class="chart-container">
-                        <canvas id="dashboardCashflowChart" aria-label="Monthly income versus expenses chart" role="img"></canvas>
+                        <canvas
+                            id="dashboardCashflowChart"
+                            aria-label="Monthly income versus expenses chart"
+                            role="img"
+                            data-chart-labels="{{ json_encode($chartLabels) }}"
+                            data-chart-income="{{ json_encode($chartIncomeSeries) }}"
+                            data-chart-expense="{{ json_encode($chartExpenseSeries) }}"
+                        ></canvas>
                     </div>
                 </div>
             </div>
@@ -231,19 +180,29 @@
                         </a>
                     </div>
 
-                    <div class="transaction-list">
-                        @foreach ($recentTransactions as $tx)
-                            <x-transaction-item
-                                :description="$tx['description']"
-                                :category="$tx['category']"
-                                :date="$tx['date']"
-                                :wallet="$tx['wallet']"
-                                :amount="$tx['amount']"
-                                :type="$tx['type']"
-                                :icon="$tx['icon']"
-                            />
-                        @endforeach
-                    </div>
+                    @if ($recentTransactions->isEmpty())
+                        <x-empty-state
+                            icon="bi-arrow-left-right"
+                            title="No transactions yet"
+                            description="Record your first income, expense, or transfer."
+                            action-label="Add Transaction"
+                            :action-url="route('transactions.index')"
+                        />
+                    @else
+                        <div class="transaction-list">
+                            @foreach ($recentTransactions as $tx)
+                                <x-transaction-item
+                                    :description="$tx->displayDescription()"
+                                    :category="$tx->displayCategory()"
+                                    :date="$tx->occurred_at->format('d M Y')"
+                                    :wallet="$tx->displayWallet()"
+                                    :amount="$tx->formattedAmount()"
+                                    :type="$tx->type->value"
+                                    :icon="$tx->displayIcon()"
+                                />
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
