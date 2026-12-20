@@ -12,7 +12,7 @@
     </div>
 
     @if (trim($slot) !== '')
-        <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="page-header-actions d-flex flex-wrap align-items-center gap-2">
             {{ $slot }}
         </div>
     @endif

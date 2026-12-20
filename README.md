@@ -1,58 +1,197 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Dompetku
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Dompetku** adalah aplikasi web pengelolaan keuangan pribadi (*personal finance tracker*) berbasis **Laravel 13** yang membantu Anda mencatat pemasukan, pengeluaran, dan transfer antar dompet, memantau saldo secara akurat, serta menganalisa *cash flow* melalui dashboard interaktif dan laporan PDF/CSV yang bersih dan mudah dipahami.
 
-## About Laravel
+Antarmuka dirancang minimalis dan **responsif untuk semua perangkat** — nyaman digunakan di desktop, tablet, maupun ponsel (lengkap dengan *bottom navigation* di mobile dan tampilan kartu tanpa scroll horizontal).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Fitur Utama
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### 1. Autentikasi & Isolasi Data
+- Registrasi dan login menggunakan **email & password** dengan validasi lengkap.
+- Login cepat menggunakan **Google OAuth** (via Laravel Socialite — opsional).
+- Kategori default otomatis dibuat untuk setiap pengguna baru.
+- Setiap data dompet, kategori, transaksi, dan laporan terisolasi penuh per akun (*policy & ownership checks*).
 
-## Learning Laravel
+### 2. Dashboard Keuangan
+- Ringkasan **Total Balance** dari seluruh dompet aktif dengan fitur **Hide / Show Balance** yang tersimpan di akun pengguna.
+- Kartu **Total Income** dan **Total Expense** bulan berjalan beserta rasio pengeluaran terhadap pemasukan.
+- Daftar dompet aktif dan **Recent Transactions** (5 transaksi terbaru).
+- Grafik **Monthly Financial Overview** (Chart.js) yang membandingkan pemasukan vs pengeluaran selama 6 bulan terakhir.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### 3. Wallets (Manajemen Dompet)
+- Mendukung tiga tipe dompet: **Cash**, **Bank Account**, dan **E-Wallet**.
+- Tambah, ubah, aktifkan/nonaktifkan, dan hapus dompet (dompet yang sudah memiliki transaksi dilindungi agar riwayat tetap utuh).
+- Sinkronisasi saldo gabungan dan toggle sembunyikan saldo.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 4. Categories (Manajemen Kategori)
+- Pengelompokan terpisah untuk **Income** dan **Expense**.
+- Pemilih logo/ikon Bootstrap Icons yang adaptif di mobile & desktop.
+- Tambah, edit, dan hapus kategori beserta catatan singkat.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### 5. Transactions (Pencatatan Transaksi)
+- Mendukung tiga jenis transaksi: **Income**, **Expense**, dan **Transfer** antar dompet.
+- **Pembaruan saldo atomik** menggunakan `DB::transaction`, *row locking*, dan `bcmath` agar saldo selalu konsisten saat tambah, edit, maupun hapus transaksi.
+- **Input nominal dengan delimiter otomatis** (format Indonesia: `.` untuk ribuan, `,` untuk desimal maksimal 2 digit):
+  - Posisi kursor tetap akurat saat mengedit di tengah angka.
+  - Mendukung *smart paste* (mis. `Rp 1.250.000,50`, `1,250,000.50`, atau angka polos).
+  - Live preview nilai tersimpan (`Will be saved as Rp ...`), tombol *Clear*, dan tombol *quick-add* (`+10.000`, `+50.000`, `+100.000`, `+500.000`).
+  - Validasi ketat di frontend & backend untuk menolak format ambigu/tidak valid sehingga data yang tersimpan selalu akurat.
+- Filter lengkap: **pencarian kata kunci**, **kategori**, **rentang tanggal**, dan **tipe transaksi**.
+- Tampilan tabel di desktop dan daftar kartu di mobile.
 
-## Agentic Development
+### 6. Reports (Laporan & Analisa Cash Flow)
+- Mendukung 5 mode periode:
+  - **Daily** — ringkasan per hari (dikelompokkan per blok 4 jam).
+  - **Weekly** — minggu berjalan Senin–Minggu (per hari).
+  - **Monthly** — bulan kalender (per minggu).
+  - **Yearly** — satu tahun penuh (per bulan).
+  - **Custom Range** — rentang tanggal bebas (pengelompokan otomatis menyesuaikan panjang rentang, dan urutan tanggal otomatis ditukar bila terbalik).
+- **Cash Flow Dashboard**:
+  - 4 kartu KPI: **Total Income**, **Total Expense**, **Net Cash Flow** (`Surplus` / `Deficit` / `Break-even`), dan **Savings Rate**.
+  - Grafik kombinasi **Income vs Expense** (bar) dengan garis tren **Net Cash Flow** dan tooltip **Cumulative Net**.
+  - Perbandingan performa dengan periode sebelumnya yang setara.
+  - Panel **Key Insights** otomatis berisi poin analisa singkat yang mudah dibaca.
+  - Breakdown **Top Spending Categories** dan **Income Sources**.
+  - Tabel **Cash Flow Breakdown** (desktop) / kartu ringkas (mobile) lengkap dengan *cumulative net* dan baris total.
+  - Transaksi **Transfer** antar dompet otomatis **dikecualikan** dari perhitungan cash flow, tetapi tetap ditampilkan dengan catatan jumlahnya agar mudah diaudit.
+- **Export PDF & CSV**:
+  - **PDF** (download langsung & preview inline): dibuat murni sebagai dokumen vektor A4 Portrait yang ringan, simpel, dan mudah dianalisa — halaman 1 berisi KPI, grafik tren *cash flow* dengan baseline `Rp 0`, *Key Insights*, dan breakdown kategori; halaman berikutnya berisi tabel *cash flow* per periode, saldo dompet aktif, dan detail transaksi berpaginasi.
+  - **CSV**: format UTF-8 (ramah Microsoft Excel) dengan proteksi *formula injection*, berisi ringkasan, breakdown periode, dan seluruh daftar transaksi.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 7. Pengalaman Responsif (Mobile-First)
+- *Sidebar* sticky di desktop (`lg+`), *topbar* ringkas + *bottom navigation* & menu offcanvas di mobile.
+- Ukuran font input `16px` pada layar kecil untuk mencegah *auto-zoom* di iOS Safari.
+- Modal yang *scrollable* dengan tombol aksi penuh di layar kecil dan dukungan *safe-area inset*.
+- Filter pill dapat digeser horizontal dengan mulus (`.pills-scroll`) di mobile.
+
+---
+
+## Roadmap — Fitur Mendatang (Coming Soon)
+
+Beberapa fitur masih dalam tahap perencanaan/UI placeholder dan **belum aktif** pada versi saat ini:
+
+- **Integrasi Telegram Bot (*Coming Soon*)** — mencatat pengeluaran/pemasukan cepat langsung dari chat Telegram serta menerima ringkasan *cash flow* harian otomatis.
+- **Integrasi Google Drive (*Coming Soon*)** — mencadangkan struk transaksi dan hasil export laporan bulanan (PDF/CSV) secara otomatis ke Google Drive.
+- **Pengaturan Akun Lanjutan (*Coming Soon*)** — pembaruan profil, reset password, ubah password, tema *system preference*, dan *two-factor authentication* (2FA).
+
+---
+
+## Tech Stack
+
+- **Backend**: PHP `^8.3`, Laravel `^13.17`, Laravel Socialite `^5.33`
+- **Database**: SQLite (default `.env.example`) atau MySQL/MariaDB
+- **Frontend**: Blade Templates, Bootstrap `5.3`, Bootstrap Icons `1.11`, Chart.js `4.4`, Vanilla JavaScript
+- **PDF Generator**: Pure-PHP PDF 1.4 vector generator (`App\Services\ReportPdfGenerator`) — tanpa dependency tambahan
+- **Testing & Code Style**: PHPUnit `^12.5`, Laravel Pint `^1.27`
+
+---
+
+## Instalasi & Menjalankan Secara Lokal
+
+### Prasyarat
+- PHP `>= 8.3` dengan ekstensi umum Laravel (`bcmath`, `mbstring`, `openssl`, `pdo`, serta `pdo_sqlite` atau `pdo_mysql`).
+- Composer.
+- Node.js & npm (opsional jika menggunakan build asset Vite).
+
+### Langkah Setup
+
+1. **Clone repository & masuk ke direktori proyek**
+   ```bash
+   git clone <url-repository>
+   cd dompetku
+   ```
+
+2. **Install dependency PHP**
+   ```bash
+   composer install
+   ```
+
+3. **Siapkan file `.env` dan application key**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+
+4. **Konfigurasi database**
+   - Default di `.env.example` menggunakan **SQLite**:
+     ```bash
+     touch database/database.sqlite
+     ```
+   - Atau sesuaikan `DB_CONNECTION=mysql` beserta `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD` di `.env`.
+
+5. **Jalankan migrasi database**
+   ```bash
+   php artisan migrate
+   ```
+
+6. **(Opsional) Konfigurasi Login Google OAuth**
+   Isi kredensial berikut di `.env` jika ingin mengaktifkan tombol *Continue with Google*:
+   ```env
+   GOOGLE_CLIENT_ID=your-client-id
+   GOOGLE_CLIENT_SECRET=your-client-secret
+   GOOGLE_REDIRECT_URI="${APP_URL}/auth/google/callback"
+   ```
+
+7. **Jalankan server pengembangan**
+   ```bash
+   php artisan serve
+   ```
+   Akses aplikasi di `http://localhost:8000`.
+
+---
+
+## Cara Penggunaan Singkat
+
+1. **Daftar / Masuk** melalui `/register` atau `/login` (atau gunakan Google OAuth bila sudah dikonfigurasi).
+2. **Tambahkan Dompet** di menu **Wallets** (mis. Cash, BCA, DANA) lengkap dengan saldo awalnya.
+3. **Sesuaikan Kategori** (opsional) di menu **Categories** — kategori default sudah tersedia otomatis.
+4. **Catat Transaksi** di menu **Transactions** menggunakan tombol **Add Transaction**:
+   - Pilih tipe (`Income`, `Expense`, atau `Transfer`).
+   - Ketik nominal — pemisah ribuan (`.`) otomatis muncul, gunakan koma (`,`) untuk desimal.
+   - Pilih dompet (dan kategori untuk pemasukan/pengeluaran, atau dompet tujuan untuk transfer), lalu simpan.
+5. **Analisa Laporan** di menu **Reports**:
+   - Pilih periode (`Daily`, `Weekly`, `Monthly`, `Yearly`, atau `Custom Range`).
+   - Pelajari grafik *cash flow*, *Key Insights*, porsi kategori, dan tabel ringkasan.
+   - Klik **Download PDF** untuk menyimpan laporan PDF siap baca/analisa, atau buka dropdown **Export** untuk **Preview PDF** maupun **Download CSV**.
+
+---
+
+## Route Utama
+
+| Method | Path | Deskripsi |
+| --- | --- | --- |
+| `GET` | `/login`, `/register` | Autentikasi pengguna |
+| `GET` | `/auth/google/redirect` | Memulai login Google OAuth |
+| `GET` | `/` | Dashboard ringkasan keuangan |
+| `GET/POST/PUT/DELETE` | `/transactions` | Daftar, filter, & CRUD transaksi |
+| `GET/POST/PUT/DELETE` | `/wallets` | Manajemen dompet & saldo |
+| `PATCH` | `/wallets/balance-visibility` | Simpan preferensi sembunyikan saldo |
+| `GET/POST/PUT/DELETE` | `/categories` | Manajemen kategori & ikon |
+| `GET` | `/reports` | Dashboard laporan *cash flow* |
+| `GET` | `/reports/export/pdf` | Export PDF (`?preview=1` untuk tampil inline) |
+| `GET` | `/reports/export/csv` | Export CSV lengkap |
+| `GET` | `/settings` | Pengaturan & placeholder integrasi |
+
+---
+
+## Pengujian & Kualitas Kode
 
 ```bash
-composer require laravel/boost --dev
+# Jalankan seluruh test PHPUnit (memerlukan ekstensi pdo_sqlite untuk :memory:)
+php artisan test
 
-php artisan boost:install
+# Jalankan test modul tertentu
+php artisan test --filter=ReportTest
+php artisan test --filter=TransactionTest
+
+# Periksa gaya kode dengan Laravel Pint
+./vendor/bin/pint --test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+---
 
-## Contributing
+## Lisensi
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Proyek ini menggunakan lisensi [MIT](https://opensource.org/licenses/MIT).

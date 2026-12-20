@@ -47,8 +47,85 @@ body {
     max-width: 1200px;
 }
 
+.app-shell,
+.app-main {
+    overflow-x: clip;
+}
+
 .tabular-nums {
     font-variant-numeric: tabular-nums;
+}
+
+/* Smooth Horizontal Pill Scroll (Mobile Filter Bars) */
+.pills-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+}
+
+.pills-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.pills-scroll > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+    .pills-scroll {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        padding-bottom: 0;
+    }
+}
+
+/* Page Header Responsive Action Strip */
+.page-header-actions {
+    width: 100%;
+}
+
+.page-header-actions > .btn,
+.page-header-actions > .dropdown {
+    flex: 1 1 auto;
+}
+
+.page-header-actions > .dropdown > .btn {
+    width: 100%;
+    justify-content: center;
+}
+
+.page-header-actions > .btn {
+    justify-content: center;
+}
+
+@media (min-width: 576px) {
+    .w-sm-auto {
+        width: auto !important;
+    }
+
+    .page-header-actions {
+        width: auto;
+    }
+
+    .page-header-actions > .btn,
+    .page-header-actions > .dropdown {
+        flex: 0 0 auto;
+    }
+
+    .page-header-actions > .dropdown > .btn {
+        width: auto;
+    }
+}
+
+/* Auth Shell Safe Area */
+.auth-shell {
+    padding-top: max(1.5rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px));
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
 }
 
 /* Desktop Sidebar */
@@ -232,6 +309,12 @@ body {
 
 @media (max-width: 575.98px) {
     .category-icon-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 359.98px) {
+    .category-icon-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
@@ -398,6 +481,26 @@ body {
     color: #ffffff;
 }
 
+/* Quick Amount Chips in Transaction Modal */
+.amount-quick-chip {
+    border: 1px solid var(--border-color);
+    background-color: #f8fafc;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 0.25rem 0.6rem;
+    border-radius: 9999px;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.amount-quick-chip:hover,
+.amount-quick-chip:focus-visible {
+    background-color: var(--emerald-50);
+    border-color: var(--emerald-500);
+    color: var(--emerald-700);
+}
+
 /* Transaction List Dividers */
 .transaction-list .transaction-item + .transaction-item {
     border-top: 1px solid #f1f5f9;
@@ -433,20 +536,90 @@ body {
 
 /* Responsive Amounts */
 .balance-hero-amount {
-    font-size: clamp(1.65rem, 4.5vw, 2.35rem);
+    font-size: clamp(1.5rem, 5vw, 2.35rem);
     line-height: 1.15;
+    overflow-wrap: anywhere;
 }
 
 .summary-card-amount {
-    font-size: clamp(1.2rem, 2.5vw, 1.5rem);
+    font-size: clamp(1.05rem, 3.6vw, 1.45rem);
     line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.wallet-combined-amount {
+    font-size: clamp(1.4rem, 4.5vw, 1.85rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.wallet-card-amount {
+    font-size: clamp(1.1rem, 3.4vw, 1.3rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+/* Responsive Pagination */
+.pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+    margin-bottom: 0;
+}
+
+/* Mobile-First Modal Ergonomics */
+@media (max-width: 575.98px) {
+    .modal-dialog {
+        margin: 0.75rem;
+    }
+
+    .modal-content {
+        border-radius: 1rem;
+    }
+
+    .modal-header {
+        padding: 0.9rem 1rem;
+    }
+
+    .modal-footer {
+        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+        flex-direction: column-reverse;
+        gap: 0.5rem;
+    }
+
+    .modal-footer > .btn {
+        width: 100%;
+        margin: 0;
+        min-height: 44px;
+    }
+}
+
+/* Prevent iOS Safari Auto-Zoom on Form Controls */
+@media (max-width: 991.98px) {
+    .form-control:not(.form-control-sm),
+    .form-select:not(.form-select-sm) {
+        font-size: 1rem;
+        min-height: 44px;
+    }
+
+    .form-control-sm,
+    .form-select-sm {
+        font-size: 1rem;
+        min-height: 38px;
+    }
 }
 
 /* Chart Containers */
 .chart-container {
     position: relative;
     width: 100%;
-    height: 260px;
+    height: 220px;
+}
+
+@media (min-width: 576px) {
+    .chart-container {
+        height: 260px;
+    }
 }
 
 @media (min-width: 768px) {
@@ -465,6 +638,47 @@ body {
 .progress-thin .progress-bar {
     background-color: var(--emerald-600);
     border-radius: 9999px;
+}
+
+.progress-thin .progress-bar-expense {
+    background-color: #ea7179;
+}
+
+/* Reports */
+.report-net-surplus {
+    border-left: 4px solid var(--emerald-600);
+}
+
+.report-net-deficit {
+    border-left: 4px solid #dc2626;
+}
+
+.report-insight-item + .report-insight-item {
+    padding-top: 0.75rem;
+    border-top: 1px solid #f1f5f9;
+}
+
+.report-insight-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    display: inline-block;
+}
+
+.report-insight-dot-positive {
+    background-color: var(--emerald-600);
+}
+
+.report-insight-dot-warning {
+    background-color: #dc2626;
+}
+
+.report-insight-dot-info {
+    background-color: #2563eb;
+}
+
+.report-insight-dot-neutral {
+    background-color: #94a3b8;
 }
 
 /* Form Focus Ring in Emerald */
@@ -552,10 +766,21 @@ body {
         min-height: 44px;
     }
 
-    .filter-pill {
+    .filter-pill,
+    .amount-quick-chip {
         min-height: 40px;
         display: inline-flex;
         align-items: center;
+    }
+
+    .dropdown-item {
+        min-height: 42px;
+        display: flex;
+        align-items: center;
+    }
+
+    .mobile-nav-item {
+        -webkit-tap-highlight-color: transparent;
     }
 }
 

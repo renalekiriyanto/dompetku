@@ -113,7 +113,7 @@
                                     <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                         <button
                                             type="button"
-                                            class="btn btn-sm btn-light border"
+                                            class="btn btn-sm btn-light border d-inline-flex align-items-center justify-content-center"
                                             aria-label="Edit {{ $category->name }}"
                                             data-bs-toggle="modal"
                                             data-bs-target="#categoryModal"
@@ -125,7 +125,8 @@
                                             data-category-icon="{{ $category->icon }}"
                                             data-category-note="{{ $category->note }}"
                                         >
-                                            <i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit
+                                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                                            <span class="d-none d-sm-inline ms-1">Edit</span>
                                         </button>
                                         <button
                                             type="button"
@@ -159,7 +160,7 @@
         aria-hidden="true"
         @if ($hasFormErrors) data-open-on-load="true" @endif
     >
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header border-bottom">
                     <h2 class="modal-title h6 fw-bold" id="categoryModalLabel">
@@ -179,7 +180,7 @@
                     <input type="hidden" name="_category_action" id="categoryFormActionState" value="{{ old('_category_action', route('categories.store')) }}">
                     <input type="hidden" name="_category_mode" id="categoryFormMode" value="{{ old('_category_mode', 'create') }}">
 
-                    <div class="modal-body p-4">
+                    <div class="modal-body p-3 p-sm-4">
                         <div class="mb-3">
                             <label for="catType" class="form-label small fw-medium">
                                 Category Type <span class="text-danger" aria-hidden="true">*</span>

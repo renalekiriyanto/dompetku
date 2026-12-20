@@ -316,4 +316,54 @@ class TransactionTest extends TestCase
         $response->assertSee('Gaji Bulan Ini');
         $response->assertSee('Makan Malam Keluarga');
     }
+
+    public function test_amount_accepts_indonesian_and_us_delimiters_and_rejects_malformed_inputs(): void
+    {
+        $user = User::factory()->create();
+        $wallet = Wallet::factory()->for($user)->create(['balance' => 10_000_000]);
+        $category = $user->categories()->where('name', 'Makanan')->firstOrFail();
+
+        $validCases = [
+            ['input' => '50.000', 'expected' => '50000.00'],
+            ['input' => '1.250.000,50', 'expected' => '1250000.50'],
+            ['input' => 'Rp 75.500,25', 'expected' => '75500.25'],
+            ['input' => '1,250,000.75', 'expected' => '1250000.75'],
+            ['input' => '25000,5', 'expected' => '25000.50'],
+            ['input' => '10000.25', 'expected' => '10000.25'],
+        ];
+
+        foreach ($validCases as $case) {
+            $this->actingAs($user)->post(route('transactions.store'), [
+                'type' => TransactionType::Expense->value,
+                'amount' => $case['input'],
+                'occurred_at' => '2026-12-20T10:00',
+                'wallet_id' => $wallet->id,
+                'category_transaction_id' => $category->id,
+                'description' => 'Case '.$case['input'],
+            ])->assertRedirect(route('transactions.index'));
+
+            $this->assertDatabaseHas('transactions', [
+                'description' => 'Case '.$case['input'],
+                'amount' => $case['expected'],
+            ]);
+        }
+
+        $invalidCases = ['1.2.3', '1.250,123', '1.25,50', '1234.567', '-50.000', '50.000,', 'abc'];
+
+        foreach ($invalidCases as $badInput) {
+            $this->actingAs($user)
+                ->from(route('transactions.index'))
+                ->post(route('transactions.store'), [
+                    'type' => TransactionType::Expense->value,
+                    'amount' => $badInput,
+                    'occurred_at' => '2026-12-20T10:00',
+                    'wallet_id' => $wallet->id,
+                    'category_transaction_id' => $category->id,
+                    'description' => 'Bad '.$badInput,
+                ])
+                ->assertSessionHasErrors('amount');
+        }
+
+        $this->assertDatabaseCount('transactions', count($validCases));
+    }
 }

@@ -73,7 +73,7 @@
                             </div>
                         </div>
 
-                        <div class="col-12 col-sm-6 col-md-6 col-xl-3">
+                        <div class="col-12 col-md-6 col-xl-3">
                             <label for="filterCategory" class="form-label small text-muted mb-1">Category</label>
                             <select id="filterCategory" name="category_id" class="form-select">
                                 <option value="">All Categories</option>
@@ -98,7 +98,7 @@
                             </select>
                         </div>
 
-                        <div class="col-6 col-sm-3 col-xl-2">
+                        <div class="col-12 col-sm-6 col-md-5 col-xl-2">
                             <label for="filterDateFrom" class="form-label small text-muted mb-1">From Date</label>
                             <input
                                 type="date"
@@ -109,7 +109,7 @@
                             >
                         </div>
 
-                        <div class="col-6 col-sm-3 col-xl-2">
+                        <div class="col-12 col-sm-6 col-md-5 col-xl-2">
                             <label for="filterDateTo" class="form-label small text-muted mb-1">To Date</label>
                             <input
                                 type="date"
@@ -120,14 +120,14 @@
                             >
                         </div>
 
-                        <div class="col-12 col-xl-1 d-flex gap-2">
+                        <div class="col-12 col-md-2 col-xl-1 d-flex gap-2">
                             <button type="submit" class="btn btn-emerald flex-fill">Filter</button>
                         </div>
                     </div>
 
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
                         {{-- Type Filter Pills --}}
-                        <div class="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Filter by transaction type">
+                        <div class="d-flex align-items-center gap-2 pills-scroll" role="group" aria-label="Filter by transaction type">
                             <button
                                 type="submit"
                                 name="type"
@@ -306,10 +306,10 @@
                             :type="$tx->type->value"
                             :icon="$tx->displayIcon()"
                         />
-                        <div class="d-flex justify-content-end gap-2 pb-2">
+                        <div class="d-flex gap-2 pb-2">
                             <button
                                 type="button"
-                                class="btn btn-sm btn-light border"
+                                class="btn btn-sm btn-light border flex-fill py-2"
                                 aria-label="Edit {{ $displayTitle }}"
                                 data-bs-toggle="modal"
                                 data-bs-target="#transactionModal"
@@ -328,7 +328,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="btn btn-sm btn-light border text-danger"
+                                class="btn btn-sm btn-light border text-danger flex-fill py-2"
                                 aria-label="Delete {{ $displayTitle }}"
                                 data-bs-toggle="modal"
                                 data-bs-target="#deleteTransactionModal"
@@ -361,7 +361,7 @@
         aria-hidden="true"
         @if ($hasFormErrors) data-open-on-load="true" @endif
     >
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header border-bottom">
                     <h2 class="modal-title h6 fw-bold" id="transactionModalLabel">
@@ -381,7 +381,7 @@
                     <input type="hidden" name="_tx_action" id="txFormActionState" value="{{ old('_tx_action', route('transactions.store')) }}">
                     <input type="hidden" name="_tx_mode" id="txFormMode" value="{{ old('_tx_mode', 'create') }}">
 
-                    <div class="modal-body p-4">
+                    <div class="modal-body p-3 p-sm-4">
                         @if ($wallets->isEmpty())
                             <div class="alert alert-warning small mb-3" role="alert">
                                 You need at least one wallet before recording a transaction.
@@ -435,22 +435,52 @@
                             <label for="txAmount" class="form-label small fw-medium">
                                 Amount (IDR) <span class="text-danger" aria-hidden="true">*</span>
                             </label>
-                            <input
-                                type="number"
-                                id="txAmount"
-                                name="amount"
-                                class="form-control @error('amount') is-invalid @enderror"
-                                value="{{ old('amount') }}"
-                                placeholder="e.g. 50000"
-                                step="0.01"
-                                min="0.01"
-                                inputmode="decimal"
-                                required
-                                @error('amount') aria-invalid="true" aria-describedby="txAmountError" @enderror
-                            >
-                            @error('amount')
-                                <div id="txAmountError" class="invalid-feedback">{{ $message }}</div>
-                            @enderror
+                            <div class="input-group has-validation">
+                                <span class="input-group-text bg-light text-muted fw-semibold">Rp</span>
+                                <input
+                                    type="text"
+                                    id="txAmount"
+                                    name="amount"
+                                    class="form-control tabular-nums fw-semibold @error('amount') is-invalid @enderror"
+                                    value="{{ old('amount') }}"
+                                    placeholder="e.g. 50.000"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    maxlength="22"
+                                    required
+                                    data-tx-amount-input
+                                    aria-describedby="{{ $errors->has('amount') ? 'txAmountError ' : '' }}txAmountHelp"
+                                    @error('amount') aria-invalid="true" @enderror
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-light border text-muted d-none"
+                                    id="txAmountClearBtn"
+                                    data-tx-amount-clear
+                                    aria-label="Clear amount"
+                                    title="Clear amount"
+                                >
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                </button>
+                                @error('amount')
+                                    <div id="txAmountError" class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                <div id="txAmountClientError" class="invalid-feedback d-none" role="alert"></div>
+                            </div>
+                            <div id="txAmountHelp" class="form-text d-flex align-items-center gap-1 mt-1" data-tx-amount-preview aria-live="polite">
+                                Use comma (,) for decimals, e.g. 1.250.000,50
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="Quick add amount">
+                                @foreach ([10000 => '+10.000', 50000 => '+50.000', 100000 => '+100.000', 500000 => '+500.000'] as $quickValue => $quickLabel)
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm amount-quick-chip"
+                                        data-tx-amount-add="{{ $quickValue }}"
+                                    >
+                                        {{ $quickLabel }}
+                                    </button>
+                                @endforeach
+                            </div>
                         </div>
 
                         <div class="row g-3 mb-3">

@@ -93,13 +93,13 @@
 
     {{-- D. Wallet Overview --}}
     <section class="mb-4" aria-label="Wallet overview">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <div>
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+            <div class="min-w-0">
                 <h2 class="h6 fw-bold text-dark mb-0">My Wallets</h2>
                 <p class="text-muted mb-0" style="font-size: 0.8rem;">Active cash, bank, and e-wallet balances</p>
             </div>
-            <a href="{{ route('wallets.index') }}" class="btn btn-sm btn-link text-emerald text-decoration-none fw-medium px-0">
-                See all <i class="bi bi-arrow-right ms-1"></i>
+            <a href="{{ route('wallets.index') }}" class="btn btn-sm btn-link text-emerald text-decoration-none fw-medium px-0 text-nowrap flex-shrink-0">
+                See all <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
             </a>
         </div>
 
@@ -170,13 +170,13 @@
         <div class="col-12 col-xl-5 order-1 order-xl-2">
             <div class="card app-card h-100">
                 <div class="card-body p-3 p-sm-4">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <div>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <div class="min-w-0">
                             <h2 class="h6 fw-bold text-dark mb-0">Recent Transactions</h2>
                             <p class="text-muted mb-0" style="font-size: 0.8rem;">Latest activity across wallets</p>
                         </div>
-                        <a href="{{ route('transactions.index') }}" class="btn btn-sm btn-link text-emerald text-decoration-none fw-medium px-0">
-                            View all <i class="bi bi-arrow-right ms-1"></i>
+                        <a href="{{ route('transactions.index') }}" class="btn btn-sm btn-link text-emerald text-decoration-none fw-medium px-0 text-nowrap flex-shrink-0">
+                            View all <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                         </a>
                     </div>
 

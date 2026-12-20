@@ -36,7 +36,7 @@
                             </div>
                         </div>
                         <div class="mt-3 pt-2">
-                            <button type="button" class="btn btn-sm btn-emerald">Save Profile (UI Placeholder)</button>
+                            <button type="button" class="btn btn-sm btn-emerald w-100 w-sm-auto py-2 py-sm-1">Save Profile (UI Placeholder)</button>
                         </div>
                     </form>
                 </div>
@@ -96,7 +96,7 @@
                                     <div class="text-muted small">Backup receipts and monthly exports automatically to Google Drive.</div>
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0" disabled>
+                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0 w-100 w-sm-auto py-2 py-sm-1" disabled>
                                 Connect (Soon)
                             </button>
                         </div>
@@ -115,7 +115,7 @@
                                     <div class="text-muted small">Record quick expenses and receive daily summaries via Telegram bot.</div>
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0" disabled>
+                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0 w-100 w-sm-auto py-2 py-sm-1" disabled>
                                 Connect (Soon)
                             </button>
                         </div>

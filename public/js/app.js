@@ -170,6 +170,348 @@ function initDeleteConfirmationModal({ modalId, formId, nameSelector, nameAttr, 
     }
 }
 
+/**
+ * Indonesian Rupiah Amount Parsing & Formatting Helpers
+ * Canonical display format: dot (.) thousand separator, comma (,) decimal separator (max 2 decimals).
+ */
+const MAX_AMOUNT_CENTS = 999999999999999n; // 9.999.999.999.999,99
+
+function formatIndonesianInteger(digits) {
+    const clean = digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    if (clean === '') return '';
+    return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseAmountToParts(raw) {
+    if (raw === null || raw === undefined) return null;
+    const text = String(raw).trim();
+    if (text === '') return { empty: true, intDigits: '', decDigits: '', hasComma: false };
+
+    const stripped = text
+        .replace(/^(?:rp\.?|idr)\s*/i, '')
+        .replace(/[\s\u00A0]+/g, '');
+
+    if (!/^[0-9.,]+$/.test(stripped)) return null;
+
+    const hasDot = stripped.includes('.');
+    const hasComma = stripped.includes(',');
+    let intDigits = '';
+    let decDigits = '';
+    let keepComma = false;
+
+    if (hasDot && hasComma) {
+        const lastDot = stripped.lastIndexOf('.');
+        const lastComma = stripped.lastIndexOf(',');
+        if (lastComma > lastDot) {
+            if (!/^\d{1,3}(\.\d{3})+,\d{0,2}$/.test(stripped)) return null;
+            [intDigits, decDigits] = stripped.split(',');
+            intDigits = intDigits.replace(/\./g, '');
+            keepComma = true;
+        } else {
+            if (!/^\d{1,3}(,\d{3})+\.\d{0,2}$/.test(stripped)) return null;
+            [intDigits, decDigits] = stripped.split('.');
+            intDigits = intDigits.replace(/,/g, '');
+            keepComma = decDigits.length > 0;
+        }
+    } else if (hasDot) {
+        const dotCount = (stripped.match(/\./g) || []).length;
+        if (dotCount > 1) {
+            if (!/^\d{1,3}(\.\d{3})+$/.test(stripped)) return null;
+            intDigits = stripped.replace(/\./g, '');
+        } else if (/^\d{1,3}\.\d{3}$/.test(stripped)) {
+            intDigits = stripped.replace(/\./g, '');
+        } else if (/^\d+\.\d{1,2}$/.test(stripped)) {
+            [intDigits, decDigits] = stripped.split('.');
+            keepComma = true;
+        } else {
+            return null;
+        }
+    } else if (hasComma) {
+        const commaCount = (stripped.match(/,/g) || []).length;
+        if (commaCount > 1) {
+            if (!/^\d{1,3}(,\d{3})+$/.test(stripped)) return null;
+            intDigits = stripped.replace(/,/g, '');
+        } else if (/^\d+,\d{0,2}$/.test(stripped)) {
+            [intDigits, decDigits] = stripped.split(',');
+            keepComma = true;
+        } else if (/^\d{1,3},\d{3}$/.test(stripped)) {
+            intDigits = stripped.replace(/,/g, '');
+        } else {
+            return null;
+        }
+    } else {
+        intDigits = stripped;
+    }
+
+    intDigits = intDigits.replace(/^0+(?=\d)/, '');
+    if (intDigits === '' && keepComma) intDigits = '0';
+    if (intDigits.length > 13) return null;
+
+    decDigits = decDigits.slice(0, 2);
+    return { empty: false, intDigits, decDigits, hasComma: keepComma };
+}
+
+function partsToDisplay(parts) {
+    if (!parts || parts.empty) return '';
+    const formattedInt = formatIndonesianInteger(parts.intDigits || '0');
+    return parts.hasComma ? `${formattedInt},${parts.decDigits}` : formattedInt;
+}
+
+function partsToCents(parts) {
+    if (!parts || parts.empty) return 0n;
+    const intPart = BigInt(parts.intDigits || '0');
+    const decPadded = (parts.decDigits || '').padEnd(2, '0').slice(0, 2);
+    return (intPart * 100n) + BigInt(decPadded);
+}
+
+function centsToDisplay(cents) {
+    const clamped = cents > MAX_AMOUNT_CENTS ? MAX_AMOUNT_CENTS : cents;
+    if (clamped <= 0n) return '';
+    const intPart = (clamped / 100n).toString();
+    const decPart = (clamped % 100n).toString().padStart(2, '0');
+    const formattedInt = formatIndonesianInteger(intPart);
+    return decPart === '00' ? formattedInt : `${formattedInt},${decPart.replace(/0$/, '')}`;
+}
+
+function formatLiveTypedAmount(value) {
+    let clean = String(value || '').replace(/[^0-9,]/g, '');
+    if (clean === '') return '';
+
+    const commaIdx = clean.indexOf(',');
+    let rawInt = clean;
+    let rawDec = '';
+    let hasComma = false;
+
+    if (commaIdx !== -1) {
+        hasComma = true;
+        rawInt = clean.slice(0, commaIdx);
+        rawDec = clean.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2);
+    }
+
+    rawInt = rawInt.replace(/^0+(?=\d)/, '');
+    if (rawInt === '' && hasComma) rawInt = '0';
+    if (rawInt.length > 13) rawInt = rawInt.slice(0, 13);
+
+    const formattedInt = formatIndonesianInteger(rawInt);
+    return hasComma ? `${formattedInt},${rawDec}` : formattedInt;
+}
+
+function countMeaningfulCharsBefore(text, pos) {
+    let count = 0;
+    for (let i = 0; i < Math.min(pos, text.length); i++) {
+        if (/[0-9,]/.test(text[i])) count++;
+    }
+    return count;
+}
+
+function findCaretPosition(formatted, meaningfulCount) {
+    if (meaningfulCount <= 0) return 0;
+    let seen = 0;
+    for (let i = 0; i < formatted.length; i++) {
+        if (/[0-9,]/.test(formatted[i])) {
+            seen++;
+            if (seen === meaningfulCount) return i + 1;
+        }
+    }
+    return formatted.length;
+}
+
+function initAmountInput(amountInput, txModal) {
+    if (!amountInput) return null;
+
+    const clearBtn = txModal.querySelector('[data-tx-amount-clear]');
+    const previewEl = txModal.querySelector('[data-tx-amount-preview]');
+    const clientErrorEl = document.getElementById('txAmountClientError');
+    const quickAddBtns = txModal.querySelectorAll('[data-tx-amount-add]');
+    const defaultHint = 'Use comma (,) for decimals, e.g. 1.250.000,50';
+
+    const setClientError = (message) => {
+        if (!clientErrorEl) return;
+        if (message) {
+            clientErrorEl.textContent = message;
+            clientErrorEl.classList.remove('d-none');
+            amountInput.classList.add('is-invalid');
+            amountInput.setAttribute('aria-invalid', 'true');
+        } else {
+            clientErrorEl.textContent = '';
+            clientErrorEl.classList.add('d-none');
+        }
+    };
+
+    const refreshPreview = () => {
+        const raw = amountInput.value;
+        const hasValue = raw.trim() !== '';
+        if (clearBtn) clearBtn.classList.toggle('d-none', !hasValue);
+        if (!previewEl) return;
+
+        if (!hasValue) {
+            previewEl.className = 'form-text d-flex align-items-center gap-1 mt-1 text-muted';
+            previewEl.textContent = defaultHint;
+            return;
+        }
+
+        const parts = parseAmountToParts(raw);
+        if (!parts) {
+            previewEl.className = 'form-text d-flex align-items-center gap-1 mt-1 text-danger';
+            previewEl.textContent = 'Invalid number format. Use dots for thousands and comma (,) for decimals.';
+            return;
+        }
+
+        const cents = partsToCents(parts);
+        if (cents <= 0n) {
+            previewEl.className = 'form-text d-flex align-items-center gap-1 mt-1 text-danger';
+            previewEl.textContent = 'Amount must be greater than Rp 0.';
+            return;
+        }
+
+        const formattedFull = centsToDisplay(cents);
+        previewEl.className = 'form-text d-flex align-items-center gap-1 mt-1 text-emerald fw-medium';
+        previewEl.innerHTML = `<i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>Will be saved as Rp ${formattedFull}</span>`;
+    };
+
+    const applyFormattedValue = (raw) => {
+        const parts = parseAmountToParts(raw);
+        amountInput.value = parts ? partsToDisplay(parts) : String(raw || '');
+        setClientError('');
+        refreshPreview();
+    };
+
+    // Handle Backspace cleanly when cursor sits right after a dot delimiter.
+    amountInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Backspace' && amountInput.selectionStart === amountInput.selectionEnd) {
+            const pos = amountInput.selectionStart || 0;
+            if (pos > 0 && amountInput.value[pos - 1] === '.') {
+                event.preventDefault();
+                const before = amountInput.value.slice(0, Math.max(0, pos - 2));
+                const after = amountInput.value.slice(pos);
+                const meaningfulBefore = countMeaningfulCharsBefore(before, before.length);
+                const formatted = formatLiveTypedAmount(before + after);
+                amountInput.value = formatted;
+                const nextPos = findCaretPosition(formatted, meaningfulBefore);
+                amountInput.setSelectionRange(nextPos, nextPos);
+                setClientError('');
+                refreshPreview();
+            }
+        }
+    });
+
+    // Live formatting with exact cursor preservation.
+    amountInput.addEventListener('input', () => {
+        const raw = amountInput.value;
+        const caret = amountInput.selectionStart ?? raw.length;
+        const meaningfulBefore = countMeaningfulCharsBefore(raw, caret);
+        const formatted = formatLiveTypedAmount(raw);
+
+        if (formatted !== raw) {
+            amountInput.value = formatted;
+            const nextPos = findCaretPosition(formatted, meaningfulBefore);
+            amountInput.setSelectionRange(nextPos, nextPos);
+        }
+
+        if (clientErrorEl && !clientErrorEl.classList.contains('d-none')) {
+            setClientError('');
+            amountInput.classList.remove('is-invalid');
+            amountInput.removeAttribute('aria-invalid');
+        } else {
+            amountInput.classList.remove('is-invalid');
+            amountInput.removeAttribute('aria-invalid');
+        }
+
+        refreshPreview();
+    });
+
+    // Smart paste supporting Indonesian (Rp 1.250.000,50), US (1,250,000.50), and plain digits.
+    amountInput.addEventListener('paste', (event) => {
+        const pasted = event.clipboardData?.getData('text');
+        if (typeof pasted !== 'string') return;
+
+        const parts = parseAmountToParts(pasted);
+        if (!parts || parts.empty) return;
+
+        event.preventDefault();
+        amountInput.value = partsToDisplay(parts);
+        amountInput.classList.remove('is-invalid');
+        amountInput.removeAttribute('aria-invalid');
+        setClientError('');
+        refreshPreview();
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            amountInput.value = '';
+            amountInput.classList.remove('is-invalid');
+            amountInput.removeAttribute('aria-invalid');
+            setClientError('');
+            refreshPreview();
+            amountInput.focus();
+        });
+    }
+
+    quickAddBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const addRupiah = BigInt(btn.getAttribute('data-tx-amount-add') || '0');
+            if (addRupiah <= 0n) return;
+
+            const currentParts = parseAmountToParts(amountInput.value);
+            const currentCents = currentParts ? partsToCents(currentParts) : 0n;
+            const nextCents = currentCents + (addRupiah * 100n);
+            amountInput.value = centsToDisplay(nextCents);
+            amountInput.classList.remove('is-invalid');
+            amountInput.removeAttribute('aria-invalid');
+            setClientError('');
+            refreshPreview();
+            amountInput.focus();
+        });
+    });
+
+    // Format initial value (e.g. after server validation redirect with old('amount')).
+    if (amountInput.value.trim() !== '') {
+        const parts = parseAmountToParts(amountInput.value);
+        if (parts && !parts.empty) {
+            amountInput.value = partsToDisplay(parts);
+        }
+    }
+    refreshPreview();
+
+    return {
+        applyFormattedValue,
+        reset: () => {
+            amountInput.value = '';
+            setClientError('');
+            refreshPreview();
+        },
+        validateForSubmit: () => {
+            const raw = amountInput.value.trim();
+            if (raw === '') {
+                setClientError('Please enter a transaction amount.');
+                amountInput.focus();
+                return false;
+            }
+            const parts = parseAmountToParts(raw);
+            if (!parts) {
+                setClientError('Invalid amount format. Use dots for thousands and comma (,) for decimals.');
+                amountInput.focus();
+                return false;
+            }
+            const cents = partsToCents(parts);
+            if (cents <= 0n) {
+                setClientError('Amount must be greater than Rp 0.');
+                amountInput.focus();
+                return false;
+            }
+            if (cents > MAX_AMOUNT_CENTS) {
+                setClientError('Amount exceeds the maximum allowed value.');
+                amountInput.focus();
+                return false;
+            }
+            // Ensure canonical Indonesian display (without trailing comma) before submit.
+            amountInput.value = centsToDisplay(cents);
+            setClientError('');
+            return true;
+        },
+    };
+}
+
 function initModalContext() {
     const walletModal = document.getElementById('walletModal');
     if (walletModal) {
@@ -360,6 +702,7 @@ function initModalContext() {
         const descriptionInput = document.getElementById('txDescription');
         const submitBtn = txModal.querySelector('[data-tx-submit-btn]');
         const storeAction = txForm?.getAttribute('data-tx-store-action') || '';
+        const amountHelper = initAmountInput(amountInput, txModal);
 
         const syncTypeFields = (typeValue) => {
             const isTransfer = typeValue === 'transfer';
@@ -433,7 +776,11 @@ function initModalContext() {
                 if (typeSelect) typeSelect.value = txType;
                 syncTypeFields(txType);
 
-                if (amountInput) amountInput.value = trigger.getAttribute('data-tx-amount') || '';
+                if (amountHelper) {
+                    amountHelper.applyFormattedValue(trigger.getAttribute('data-tx-amount') || '');
+                } else if (amountInput) {
+                    amountInput.value = trigger.getAttribute('data-tx-amount') || '';
+                }
                 if (occurredAtInput) occurredAtInput.value = trigger.getAttribute('data-tx-occurred-at') || '';
                 if (walletSelect) walletSelect.value = trigger.getAttribute('data-tx-wallet-id') || '';
                 if (targetWalletSelect) targetWalletSelect.value = trigger.getAttribute('data-tx-target-wallet-id') || '';
@@ -443,7 +790,11 @@ function initModalContext() {
                 if (typeSelect) typeSelect.value = 'expense';
                 syncTypeFields('expense');
 
-                if (amountInput) amountInput.value = '';
+                if (amountHelper) {
+                    amountHelper.reset();
+                } else if (amountInput) {
+                    amountInput.value = '';
+                }
                 if (occurredAtInput) occurredAtInput.value = trigger.getAttribute('data-tx-occurred-at') || '';
                 if (walletSelect) walletSelect.value = '';
                 if (targetWalletSelect) targetWalletSelect.value = '';
@@ -462,7 +813,12 @@ function initModalContext() {
         });
 
         if (txForm && submitBtn) {
-            txForm.addEventListener('submit', () => {
+            txForm.addEventListener('submit', (event) => {
+                if (amountHelper && !amountHelper.validateForSubmit()) {
+                    event.preventDefault();
+                    submitBtn.disabled = false;
+                    return;
+                }
                 submitBtn.disabled = true;
             });
         }
@@ -483,88 +839,18 @@ function initModalContext() {
 }
 
 /**
- * 4. Reports Page Period Selector
+ * 4. Reports Page Controls (Auto-submit period picker)
  */
-let reportsChartInstance = null;
-
-const REPORT_PERIOD_DATA = {
-    weekly: {
-        label: 'Last 7 Days (19 Nov – 25 Nov 2026)',
-        income: 'Rp 2.500.000',
-        expense: 'Rp 1.180.000',
-        net: '+ Rp 1.320.000',
-        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-        incomeSeries: [0, 1000000, 0, 500000, 1000000, 0, 0],
-        expenseSeries: [120000, 185000, 95000, 210000, 260000, 190000, 120000],
-    },
-    monthly: {
-        label: 'November 2026',
-        income: 'Rp 12.500.000',
-        expense: 'Rp 6.420.000',
-        net: '+ Rp 6.080.000',
-        labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
-        incomeSeries: [11500000, 0, 1000000, 0],
-        expenseSeries: [1850000, 1420000, 1680000, 1470000],
-    },
-    yearly: {
-        label: 'Full Year 2026',
-        income: 'Rp 142.800.000',
-        expense: 'Rp 79.450.000',
-        net: '+ Rp 63.350.000',
-        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-        incomeSeries: [11.5, 11.5, 12.2, 11.8, 12.5, 13.0, 11.5, 12.0, 11.9, 12.4, 12.5, 0].map((v) => v * 1000000),
-        expenseSeries: [6.8, 6.4, 7.1, 6.9, 7.5, 6.6, 6.9, 7.2, 6.7, 6.9, 6.42, 0].map((v) => v * 1000000),
-    },
-    custom: {
-        label: 'Custom Range Preview',
-        income: 'Rp 24.900.000',
-        expense: 'Rp 13.350.000',
-        net: '+ Rp 11.550.000',
-        labels: ['Oct W1', 'Oct W2', 'Oct W3', 'Oct W4', 'Nov W1', 'Nov W2', 'Nov W3', 'Nov W4'],
-        incomeSeries: [11500000, 400000, 500000, 0, 11500000, 0, 1000000, 0],
-        expenseSeries: [1750000, 1600000, 1850000, 1730000, 1850000, 1420000, 1680000, 1470000],
-    },
-};
-
 function initReportPeriodSelector() {
-    const periodRoot = document.querySelector('[data-report-period-root]');
-    if (!periodRoot) return;
+    const filterForm = document.querySelector('[data-report-filter-form]');
+    if (!filterForm) return;
 
-    const buttons = periodRoot.querySelectorAll('[data-period-btn]');
-    const customFields = document.getElementById('customPeriodFields');
-    const activePeriodLabel = document.getElementById('activePeriodLabel');
-    const incomeEl = document.querySelector('[data-report-income]');
-    const expenseEl = document.querySelector('[data-report-expense]');
-    const netEl = document.querySelector('[data-report-net]');
-
-    const updatePeriodUI = (periodKey) => {
-        const data = REPORT_PERIOD_DATA[periodKey] || REPORT_PERIOD_DATA.monthly;
-
-        buttons.forEach((btn) => {
-            btn.classList.toggle('active', btn.getAttribute('data-period-btn') === periodKey);
-        });
-
-        if (customFields) {
-            customFields.classList.toggle('d-none', periodKey !== 'custom');
-        }
-
-        if (activePeriodLabel) activePeriodLabel.textContent = data.label;
-        if (incomeEl) incomeEl.textContent = data.income;
-        if (expenseEl) expenseEl.textContent = data.expense;
-        if (netEl) netEl.textContent = data.net;
-
-        if (reportsChartInstance) {
-            reportsChartInstance.data.labels = data.labels;
-            reportsChartInstance.data.datasets[0].data = data.incomeSeries;
-            reportsChartInstance.data.datasets[1].data = data.expenseSeries;
-            reportsChartInstance.update();
-        }
-    };
-
-    buttons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const periodKey = btn.getAttribute('data-period-btn') || 'monthly';
-            updatePeriodUI(periodKey);
+    const autoSubmitInputs = filterForm.querySelectorAll('[data-report-auto-submit]');
+    autoSubmitInputs.forEach((input) => {
+        input.addEventListener('change', () => {
+            if (input.value) {
+                filterForm.submit();
+            }
         });
     });
 }
@@ -573,17 +859,24 @@ function initReportPeriodSelector() {
  * 5. Responsive Chart.js Initializer
  */
 function formatRupiahCompact(value) {
-    if (value >= 1000000) {
-        return `Rp ${(value / 1000000).toFixed(value % 1000000 === 0 ? 0 : 1)} jt`;
+    const sign = value < 0 ? '-' : '';
+    const abs = Math.abs(value);
+
+    if (abs >= 1000000000) {
+        return `${sign}Rp ${(abs / 1000000000).toFixed(abs % 1000000000 === 0 ? 0 : 1)} M`;
     }
-    if (value >= 1000) {
-        return `Rp ${(value / 1000).toFixed(0)} rb`;
+    if (abs >= 1000000) {
+        return `${sign}Rp ${(abs / 1000000).toFixed(abs % 1000000 === 0 ? 0 : 1)} jt`;
     }
-    return `Rp ${value}`;
+    if (abs >= 1000) {
+        return `${sign}Rp ${(abs / 1000).toFixed(0)} rb`;
+    }
+    return `${sign}Rp ${abs}`;
 }
 
 function formatRupiahFull(value) {
-    return 'Rp ' + new Intl.NumberFormat('id-ID').format(value);
+    const prefix = value < 0 ? '-Rp ' : 'Rp ';
+    return prefix + new Intl.NumberFormat('id-ID').format(Math.abs(value));
 }
 
 function buildBarChartConfig(labels, incomeData, expenseData) {
@@ -664,24 +957,129 @@ function buildBarChartConfig(labels, incomeData, expenseData) {
     };
 }
 
+function buildCashFlowComboChartConfig(labels, fullLabels, incomeData, expenseData, netData, cumulativeData) {
+    return {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                {
+                    type: 'bar',
+                    label: 'Income',
+                    data: incomeData,
+                    backgroundColor: '#059669',
+                    borderRadius: 6,
+                    barPercentage: 0.72,
+                    categoryPercentage: 0.66,
+                    order: 2,
+                },
+                {
+                    type: 'bar',
+                    label: 'Expense',
+                    data: expenseData,
+                    backgroundColor: '#ea7179',
+                    borderRadius: 6,
+                    barPercentage: 0.72,
+                    categoryPercentage: 0.66,
+                    order: 2,
+                },
+                {
+                    type: 'line',
+                    label: 'Net Cash Flow',
+                    data: netData,
+                    borderColor: '#0f172a',
+                    backgroundColor: '#0f172a',
+                    borderWidth: 2,
+                    tension: 0.25,
+                    pointRadius: 3.5,
+                    pointHoverRadius: 5.5,
+                    pointBackgroundColor: '#ffffff',
+                    pointBorderWidth: 2,
+                    order: 1,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    align: 'end',
+                    labels: {
+                        usePointStyle: true,
+                        boxWidth: 8,
+                        color: '#475569',
+                        font: { family: 'Inter, system-ui, sans-serif', size: 12 },
+                    },
+                },
+                tooltip: {
+                    backgroundColor: '#0f172a',
+                    padding: 12,
+                    cornerRadius: 8,
+                    callbacks: {
+                        title: (items) => {
+                            const idx = items[0]?.dataIndex ?? 0;
+                            return fullLabels[idx] || labels[idx] || '';
+                        },
+                        label: (ctx) => `${ctx.dataset.label}: ${formatRupiahFull(ctx.parsed.y)}`,
+                        afterBody: (items) => {
+                            const idx = items[0]?.dataIndex ?? 0;
+                            if (typeof cumulativeData[idx] !== 'number') return '';
+                            return `\nCumulative Net: ${formatRupiahFull(cumulativeData[idx])}`;
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: '#64748b',
+                        font: { size: 11 },
+                        autoSkip: true,
+                        maxRotation: 45,
+                        minRotation: 0,
+                    },
+                },
+                y: {
+                    beginAtZero: true,
+                    border: { display: false },
+                    grid: {
+                        color: (ctx) => (ctx.tick?.value === 0 ? '#cbd5e1' : '#f1f5f9'),
+                    },
+                    ticks: {
+                        color: '#64748b',
+                        font: { size: 11 },
+                        callback: (value) => formatRupiahCompact(value),
+                    },
+                },
+            },
+        },
+    };
+}
+
+function parseJsonAttr(el, attr) {
+    try {
+        const parsed = JSON.parse(el.getAttribute(attr) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
 function initCharts() {
     if (typeof Chart === 'undefined') return;
 
     const dashboardCanvas = document.getElementById('dashboardCashflowChart');
     if (dashboardCanvas) {
-        let labels = [];
-        let incomeSeries = [];
-        let expenseSeries = [];
-
-        try {
-            labels = JSON.parse(dashboardCanvas.getAttribute('data-chart-labels') || '[]');
-            incomeSeries = JSON.parse(dashboardCanvas.getAttribute('data-chart-income') || '[]');
-            expenseSeries = JSON.parse(dashboardCanvas.getAttribute('data-chart-expense') || '[]');
-        } catch {
-            labels = [];
-            incomeSeries = [];
-            expenseSeries = [];
-        }
+        const labels = parseJsonAttr(dashboardCanvas, 'data-chart-labels');
+        const incomeSeries = parseJsonAttr(dashboardCanvas, 'data-chart-income');
+        const expenseSeries = parseJsonAttr(dashboardCanvas, 'data-chart-expense');
 
         new Chart(
             dashboardCanvas,
@@ -691,10 +1089,16 @@ function initCharts() {
 
     const reportsCanvas = document.getElementById('reportsOverviewChart');
     if (reportsCanvas) {
-        const initial = REPORT_PERIOD_DATA.monthly;
-        reportsChartInstance = new Chart(
+        const labels = parseJsonAttr(reportsCanvas, 'data-chart-labels');
+        const fullLabels = parseJsonAttr(reportsCanvas, 'data-chart-full-labels');
+        const incomeSeries = parseJsonAttr(reportsCanvas, 'data-chart-income');
+        const expenseSeries = parseJsonAttr(reportsCanvas, 'data-chart-expense');
+        const netSeries = parseJsonAttr(reportsCanvas, 'data-chart-net');
+        const cumulativeSeries = parseJsonAttr(reportsCanvas, 'data-chart-cumulative');
+
+        new Chart(
             reportsCanvas,
-            buildBarChartConfig(initial.labels, initial.incomeSeries, initial.expenseSeries)
+            buildCashFlowComboChartConfig(labels, fullLabels, incomeSeries, expenseSeries, netSeries, cumulativeSeries)
         );
     }
 }

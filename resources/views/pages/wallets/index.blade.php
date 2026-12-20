@@ -59,10 +59,10 @@
     {{-- Combined Summary Strip --}}
     <div class="card app-card mb-4">
         <div class="card-body p-3 p-sm-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
-            <div>
+            <div class="min-w-0">
                 <div class="text-muted small mb-1">Combined Active Balance</div>
                 <div
-                    class="h3 fw-bold text-dark tabular-nums mb-0"
+                    class="wallet-combined-amount fw-bold text-dark tabular-nums mb-0"
                     data-balance-value="{{ $formattedTotalBalance }}"
                     data-balance-mask="{{ $balanceMask }}"
                 >
@@ -146,7 +146,7 @@
         aria-hidden="true"
         @if ($hasFormErrors) data-open-on-load="true" @endif
     >
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header border-bottom">
                     <h2 class="modal-title h6 fw-bold" id="walletModalLabel">
@@ -166,7 +166,7 @@
                     <input type="hidden" name="_wallet_action" id="walletFormActionState" value="{{ old('_wallet_action', route('wallets.store')) }}">
                     <input type="hidden" name="_wallet_mode" id="walletFormMode" value="{{ old('_wallet_mode', 'create') }}">
 
-                    <div class="modal-body p-4">
+                    <div class="modal-body p-3 p-sm-4">
                         <div class="mb-3">
                             <label for="walletName" class="form-label small fw-medium">
                                 Wallet Name <span class="text-danger" aria-hidden="true">*</span>

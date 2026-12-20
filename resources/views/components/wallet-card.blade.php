@@ -95,7 +95,7 @@
             <div class="min-w-0">
                 <div class="text-muted" style="font-size: 0.72rem;">Current Balance</div>
                 <div
-                    class="fs-5 fw-bold text-dark tabular-nums"
+                    class="wallet-card-amount fw-bold text-dark tabular-nums"
                     data-balance-value="{{ $balance }}"
                     data-balance-mask="{{ $maskText }}"
                 >
